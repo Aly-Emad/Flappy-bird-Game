@@ -44,6 +44,9 @@ let pipeInterval = null;
 // on-canvas button bounds for hit-testing
 let actionBtnBounds = null;
 
+// sound
+let gameOverSound;
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 window.onload = function () {
@@ -59,6 +62,10 @@ window.onload = function () {
   topPipeImg.src = "./toppipe.png";
   bottomPipeImg = new Image();
   bottomPipeImg.src = "./bottompipe.png";
+
+  // load game-over sound
+  gameOverSound = new Audio("./yapa yapa.mp3");
+  gameOverSound.loop = false;
 
   // input listeners
   document.addEventListener("keydown", handleKey);
@@ -129,7 +136,18 @@ function startGame() {
   pipeInterval = setInterval(placePipes, 1500);
 }
 
+function triggerGameOver() {
+  gameState = "over";
+  // play the sound
+  gameOverSound.currentTime = 0;
+  gameOverSound.play().catch(() => {}); // .catch silences autoplay policy errors
+}
+
 function restartGame() {
+  // stop and reset the sound
+  gameOverSound.pause();
+  gameOverSound.currentTime = 0;
+
   bird.y = birdY;
   velocityY = 0;   // bird hovers at restart — no immediate drop
   pipeArray = [];
@@ -177,7 +195,7 @@ function update() {
   let groundY = board.height - groundHeight - bird.height;
   if (bird.y >= groundY) {
     bird.y = groundY;
-    gameState = "over";
+    triggerGameOver();
   }
 
   context.drawImage(birdImg, bird.x, bird.y, bird.width, bird.height);
@@ -194,7 +212,7 @@ function update() {
     }
 
     if (detectCollision(bird, pipe)) {
-      gameState = "over";
+      triggerGameOver();
     }
   }
 
@@ -275,7 +293,7 @@ function drawStartScreen() {
   // Hint
   context.font = "13px 'Courier New', monospace";
   context.fillStyle = "rgba(255,255,255,0.45)";
-  context.fillText("Space / tap to start", cx, cardY + cardH - 10);
+  context.fillText("Tap to start", cx, cardY + cardH - 10);
 
   context.textAlign = "left";
 }
@@ -347,7 +365,7 @@ function drawGameOver() {
   // Hint
   context.font = "13px 'Courier New', monospace";
   context.fillStyle = "rgba(255,255,255,0.45)";
-  context.fillText("Space / tap to restart", cx, cardY + cardH - 10);
+  context.fillText("tap to restart", cx, cardY + cardH - 10);
 
   context.textAlign = "left";
 }
