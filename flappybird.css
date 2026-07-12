@@ -1,0 +1,30 @@
+body {
+  font-family: 'Courier New', Courier, monospace;
+  text-align: center;
+  background: #1a1a2e;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  /* Prevent pull-to-refresh and text selection on mobile */
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#board {
+  background-image: url("./flappybirdbg.png");
+  background-size: cover;
+  display: block;
+  border-radius: 12px;
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.7);
+  /* Scale canvas to fit mobile screens */
+  max-width: 100vw;
+  max-height: 100svh;
+  /* Keep pixel-perfect rendering */
+  image-rendering: crisp-edges;
+  cursor: pointer;
+}
