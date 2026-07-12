@@ -30,17 +30,21 @@ let pipeY = 0;
 let topPipeImg;
 let bottomPipeImg;
 
-// game physics — reduced for less sensitivity
-let velocityX = -2;    // pipe speed
+// game physics
+let velocityX = -2;     // pipe speed
 let velocityY = 0;
-let gravity = 0.25;    // smoother fall
-let jumpStrength = -5; // softer jump
+let gravity = 0.22;     // gentle fall
+let jumpStrength = -4.8; // soft flap
 
-let gameOver = false;
+// ── Game state: "start" | "playing" | "over" ──
+let gameState = "start";
 let score = 0;
+let pipeInterval = null;
 
-// on-canvas restart button bounds (set during drawGameOver)
-let restartBtnBounds = null;
+// on-canvas button bounds for hit-testing
+let actionBtnBounds = null;
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 window.onload = function () {
   board = document.getElementById("board");
@@ -51,71 +55,63 @@ window.onload = function () {
   // load images
   birdImg = new Image();
   birdImg.src = "./flappybird.png";
-
   topPipeImg = new Image();
   topPipeImg.src = "./toppipe.png";
-
   bottomPipeImg = new Image();
   bottomPipeImg.src = "./bottompipe.png";
 
-  // --- Keyboard ---
+  // input listeners
   document.addEventListener("keydown", handleKey);
-
-  // --- Mouse click on canvas ---
   board.addEventListener("click", handleClick);
-
-  // --- Touch (mobile) ---
   board.addEventListener("touchstart", handleTouch, { passive: false });
 
   requestAnimationFrame(update);
-  setInterval(placePipes, 1500);
 };
 
-// ─── Input handlers ────────────────────────────────────────────────────────────
+// ─── Input ───────────────────────────────────────────────────────────────────
 
 function handleKey(e) {
-  if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyX") {
-    e.preventDefault(); // stop page scroll on Space
-    if (gameOver) {
-      restartGame();
-    } else {
-      velocityY = jumpStrength;
-    }
-  }
+  // Only Space triggers anything — no X, no ArrowUp, no Tab
+  if (e.code !== "Space") return;
+  e.preventDefault();
+  handleAction();
 }
 
 function handleClick(e) {
-  if (gameOver) {
-    // check if tap/click was inside the restart button
+  if (gameState === "start" || gameState === "over") {
+    // For start/over screens, only accept clicks on the button area
     let rect = board.getBoundingClientRect();
     let scaleX = board.width / rect.width;
     let scaleY = board.height / rect.height;
     let cx = (e.clientX - rect.left) * scaleX;
     let cy = (e.clientY - rect.top) * scaleY;
-    if (restartBtnBounds && pointInRect(cx, cy, restartBtnBounds)) {
-      restartGame();
+    if (actionBtnBounds && pointInRect(cx, cy, actionBtnBounds)) {
+      handleAction();
     }
   } else {
-    velocityY = jumpStrength;
+    // During play, any click = flap
+    handleAction();
   }
 }
 
 function handleTouch(e) {
-  e.preventDefault(); // stop page scroll / zoom
-  if (gameOver) {
-    let touch = e.changedTouches[0];
-    let rect = board.getBoundingClientRect();
-    let scaleX = board.width / rect.width;
-    let scaleY = board.height / rect.height;
-    let cx = (touch.clientX - rect.left) * scaleX;
-    let cy = (touch.clientY - rect.top) * scaleY;
-    if (restartBtnBounds && pointInRect(cx, cy, restartBtnBounds)) {
-      restartGame();
-    }
-    // tap anywhere also restarts (convenience)
-    restartGame();
+  e.preventDefault();
+  if (gameState === "start" || gameState === "over") {
+    // Any tap on start/over screen triggers the action
+    handleAction();
   } else {
+    // During play, any tap = flap
+    handleAction();
+  }
+}
+
+function handleAction() {
+  if (gameState === "start") {
+    startGame();
+  } else if (gameState === "playing") {
     velocityY = jumpStrength;
+  } else if (gameState === "over") {
+    restartGame();
   }
 }
 
@@ -123,18 +119,51 @@ function pointInRect(px, py, r) {
   return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
 }
 
-// ─── Game loop ─────────────────────────────────────────────────────────────────
+// ─── Start / Restart ─────────────────────────────────────────────────────────
+
+function startGame() {
+  gameState = "playing";
+  velocityY = 0;   // bird hovers at start — no drop until first flap
+  actionBtnBounds = null;
+  if (pipeInterval) clearInterval(pipeInterval);
+  pipeInterval = setInterval(placePipes, 1500);
+}
+
+function restartGame() {
+  bird.y = birdY;
+  velocityY = 0;   // bird hovers at restart — no immediate drop
+  pipeArray = [];
+  score = 0;
+  gameState = "playing";
+  actionBtnBounds = null;
+  if (pipeInterval) clearInterval(pipeInterval);
+  pipeInterval = setInterval(placePipes, 1500);
+}
+
+// ─── Game loop ───────────────────────────────────────────────────────────────
 
 function update() {
   requestAnimationFrame(update);
   context.clearRect(0, 0, board.width, board.height);
 
-  if (gameOver) {
+  if (gameState === "start") {
+    // Draw background + idle bird + start card
+    context.drawImage(birdImg, bird.x, bird.y, bird.width, bird.height);
+    drawGround();
+    drawStartScreen();
+    return;
+  }
+
+  if (gameState === "over") {
+    drawGround();
+    context.drawImage(birdImg, bird.x, bird.y, bird.width, bird.height);
     drawGameOver();
     return;
   }
 
-  // --- Bird physics ---
+  // ── Playing ──
+
+  // gravity only applies after first flap (velocityY starts at 0)
   velocityY += gravity;
   bird.y += velocityY;
 
@@ -148,12 +177,12 @@ function update() {
   let groundY = board.height - groundHeight - bird.height;
   if (bird.y >= groundY) {
     bird.y = groundY;
-    gameOver = true;
+    gameState = "over";
   }
 
   context.drawImage(birdImg, bird.x, bird.y, bird.width, bird.height);
 
-  // --- Pipes ---
+  // Pipes
   for (let i = 0; i < pipeArray.length; i++) {
     let pipe = pipeArray[i];
     pipe.x += velocityX;
@@ -165,35 +194,95 @@ function update() {
     }
 
     if (detectCollision(bird, pipe)) {
-      gameOver = true;
+      gameState = "over";
     }
   }
 
-  // clear off-screen pipes
+  // Remove off-screen pipes
   while (pipeArray.length > 0 && pipeArray[0].x < -pipeWidth) {
     pipeArray.shift();
   }
 
-  // --- Ground bar ---
   drawGround();
+  drawScore();
+}
 
-  // --- Score ---
+// ─── Draw: Start Screen ───────────────────────────────────────────────────────
+
+function drawStartScreen() {
+  // Dark overlay
+  context.fillStyle = "rgba(0, 0, 0, 0.52)";
+  context.fillRect(0, 0, board.width, board.height);
+
+  let cx = board.width / 2;
+  let cy = board.height / 2;
+
+  // Card
+  let cardW = 290, cardH = 220;
+  let cardX = cx - cardW / 2;
+  let cardY = cy - cardH / 2 - 10;
+
+  // Card shadow + fill
+  context.shadowColor = "rgba(0,0,0,0.7)";
+  context.shadowBlur = 30;
+  roundRect(context, cardX, cardY, cardW, cardH, 22);
+  context.fillStyle = "rgba(15, 15, 35, 0.95)";
+  context.fill();
+  context.shadowBlur = 0;
+
+  // Green border for start (different from gold game-over)
+  context.strokeStyle = "#00E676";
+  context.lineWidth = 2.5;
+  roundRect(context, cardX, cardY, cardW, cardH, 22);
+  context.stroke();
+
+  // Title
   context.textAlign = "center";
-  context.fillStyle = "white";
-  context.strokeStyle = "rgba(0,0,0,0.6)";
-  context.lineWidth = 4;
-  context.font = "bold 38px 'Courier New', monospace";
-  context.strokeText(Math.floor(score), board.width / 2, 55);
-  context.fillText(Math.floor(score), board.width / 2, 55);
+  context.font = "bold 36px 'Courier New', monospace";
+  context.fillStyle = "#00E676";
+  context.shadowColor = "#00BFA5";
+  context.shadowBlur = 20;
+  context.fillText("FLAPPY BIRD", cx, cardY + 58);
+  context.shadowBlur = 0;
+
+  // Subtitle
+  context.font = "15px 'Courier New', monospace";
+  context.fillStyle = "rgba(255,255,255,0.65)";
+  context.fillText("Tap or press Space to flap", cx, cardY + 88);
+
+  // ── Start button ──
+  let btnW = 190, btnH = 50;
+  let btnX = cx - btnW / 2;
+  let btnY = cardY + cardH - 78;
+
+  actionBtnBounds = { x: btnX, y: btnY, w: btnW, h: btnH };
+
+  context.shadowColor = "rgba(0, 230, 118, 0.5)";
+  context.shadowBlur = 18;
+
+  let grad = context.createLinearGradient(btnX, btnY, btnX + btnW, btnY + btnH);
+  grad.addColorStop(0, "#00E676");
+  grad.addColorStop(1, "#00897B");
+  roundRect(context, btnX, btnY, btnW, btnH, 25);
+  context.fillStyle = grad;
+  context.fill();
+  context.shadowBlur = 0;
+
+  context.font = "bold 19px 'Courier New', monospace";
+  context.fillStyle = "#0a1a12";
+  context.fillText("▶  Start Game", cx, btnY + 33);
+
+  // Hint
+  context.font = "13px 'Courier New', monospace";
+  context.fillStyle = "rgba(255,255,255,0.45)";
+  context.fillText("Space / tap to start", cx, cardY + cardH - 10);
+
   context.textAlign = "left";
 }
 
-// ─── Game Over screen (drawn on canvas) ────────────────────────────────────────
+// ─── Draw: Game Over Screen ───────────────────────────────────────────────────
 
 function drawGameOver() {
-  drawGround();
-  context.drawImage(birdImg, bird.x, bird.y, bird.width, bird.height);
-
   // Dark overlay
   context.fillStyle = "rgba(0, 0, 0, 0.58)";
   context.fillRect(0, 0, board.width, board.height);
@@ -201,8 +290,8 @@ function drawGameOver() {
   let cx = board.width / 2;
   let cy = board.height / 2;
 
-  // ── Card ──
-  let cardW = 290, cardH = 210;
+  // Card
+  let cardW = 290, cardH = 220;
   let cardX = cx - cardW / 2;
   let cardY = cy - cardH / 2 - 10;
 
@@ -219,7 +308,7 @@ function drawGameOver() {
   roundRect(context, cardX, cardY, cardW, cardH, 22);
   context.stroke();
 
-  // ── "GAME OVER" ──
+  // "GAME OVER"
   context.textAlign = "center";
   context.font = "bold 40px 'Courier New', monospace";
   context.fillStyle = "#FFD700";
@@ -228,52 +317,59 @@ function drawGameOver() {
   context.fillText("GAME OVER", cx, cardY + 62);
   context.shadowBlur = 0;
 
-  // ── Score ──
+  // Score
   context.font = "bold 20px 'Courier New', monospace";
   context.fillStyle = "#ffffff";
-  context.fillText("Score: " + Math.floor(score), cx, cardY + 98);
+  context.fillText("Score:  " + Math.floor(score), cx, cardY + 100);
 
-  // ── Restart button (drawn on canvas) ──
-  let btnW = 180, btnH = 48;
+  // ── Restart button ──
+  let btnW = 190, btnH = 50;
   let btnX = cx - btnW / 2;
-  let btnY = cardY + cardH - 70;
+  let btnY = cardY + cardH - 78;
 
-  // save bounds for hit-testing
-  restartBtnBounds = { x: btnX, y: btnY, w: btnW, h: btnH };
+  actionBtnBounds = { x: btnX, y: btnY, w: btnW, h: btnH };
 
-  // button shadow
   context.shadowColor = "rgba(255, 165, 0, 0.55)";
   context.shadowBlur = 18;
 
-  // gold gradient fill via linear gradient
   let grad = context.createLinearGradient(btnX, btnY, btnX + btnW, btnY + btnH);
   grad.addColorStop(0, "#FFD700");
   grad.addColorStop(1, "#FF8C00");
-  roundRect(context, btnX, btnY, btnW, btnH, 24);
+  roundRect(context, btnX, btnY, btnW, btnH, 25);
   context.fillStyle = grad;
   context.fill();
   context.shadowBlur = 0;
 
-  // button text
-  context.font = "bold 18px 'Courier New', monospace";
+  context.font = "bold 19px 'Courier New', monospace";
   context.fillStyle = "#1a1a2e";
-  context.fillText("↺  Restart", cx, btnY + 31);
+  context.fillText("↺  Restart", cx, btnY + 33);
 
-  // hint text below
+  // Hint
   context.font = "13px 'Courier New', monospace";
-  context.fillStyle = "rgba(255,255,255,0.5)";
-  context.fillText("or press Space / tap screen", cx, cardY + cardH - 8);
+  context.fillStyle = "rgba(255,255,255,0.45)";
+  context.fillText("Space / tap to restart", cx, cardY + cardH - 10);
 
   context.textAlign = "left";
 }
 
-// ─── Helpers ───────────────────────────────────────────────────────────────────
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function drawGround() {
   context.fillStyle = "#8B5E3C";
   context.fillRect(0, board.height - groundHeight, board.width, groundHeight);
   context.fillStyle = "#5a8a3c";
   context.fillRect(0, board.height - groundHeight, board.width, 4);
+}
+
+function drawScore() {
+  context.textAlign = "center";
+  context.fillStyle = "white";
+  context.strokeStyle = "rgba(0,0,0,0.6)";
+  context.lineWidth = 4;
+  context.font = "bold 38px 'Courier New', monospace";
+  context.strokeText(Math.floor(score), board.width / 2, 55);
+  context.fillText(Math.floor(score), board.width / 2, 55);
+  context.textAlign = "left";
 }
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -291,7 +387,7 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 function placePipes() {
-  if (gameOver) return;
+  if (gameState !== "playing") return;
 
   let randomPipeY = pipeY - pipeHeight / 4 - Math.random() * (pipeHeight / 2);
   let openingSpace = board.height / 4;
@@ -313,15 +409,6 @@ function placePipes() {
     height: pipeHeight,
     passed: false
   });
-}
-
-function restartGame() {
-  bird.y = birdY;
-  velocityY = 0;
-  pipeArray = [];
-  score = 0;
-  gameOver = false;
-  restartBtnBounds = null;
 }
 
 function detectCollision(a, b) {
